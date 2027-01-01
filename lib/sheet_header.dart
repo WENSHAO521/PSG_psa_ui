@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
@@ -87,6 +88,9 @@ class _BarScrollScopeState extends State<BarScrollScope> {
 
   final _under = ValueNotifier(0.0);
 
+  /// The tallest viewport heard from, which is the page's own.
+  var _tallest = 0.0;
+
   @override
   void dispose() {
     _under.dispose();
@@ -99,12 +103,16 @@ class _BarScrollScopeState extends State<BarScrollScope> {
       ScrollMetricsNotification(:final metrics) => metrics,
       _ => null,
     };
-    final height = context.size?.height;
+    if (metrics == null ||
+        metrics.axisDirection != AxisDirection.down ||
+        !metrics.hasViewportDimension ||
+        !metrics.hasContentDimensions ||
+        !metrics.hasPixels) {
+      return false;
+    }
+    _tallest = math.max(_tallest, metrics.viewportDimension);
     // A strip or a short list inside the page is not what scrolls under it.
-    if (metrics != null &&
-        height != null &&
-        metrics.axisDirection == AxisDirection.down &&
-        metrics.viewportDimension > height / 2) {
+    if (metrics.viewportDimension > _tallest / 3) {
       _under.value = clampDouble(metrics.extentBefore / _reach, 0, 1);
     }
     return false;
@@ -161,7 +169,7 @@ class FloatingHeader extends StatelessWidget {
           bottom: -overhang,
           child: IgnorePointer(
             child: CustomPaint(
-              painter: _HeaderScrimPainter(
+              painter: HeaderScrimPainter(
                 color: backgroundColor,
                 fadeStart: fadeStart,
                 overhang: overhang,
@@ -177,8 +185,8 @@ class FloatingHeader extends StatelessWidget {
 }
 
 /// Painted from [under], which may change while the page lays out.
-class _HeaderScrimPainter extends CustomPainter {
-  _HeaderScrimPainter({
+class HeaderScrimPainter extends CustomPainter {
+  HeaderScrimPainter({
     required this.color,
     required this.fadeStart,
     required this.overhang,
@@ -197,12 +205,8 @@ class _HeaderScrimPainter extends CustomPainter {
   final double overhang;
   final ValueListenable<double>? under;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final height = size.height;
-    if (size.isEmpty) {
-      return;
-    }
+  /// The fade over a bar [height] tall, its overhang included.
+  Gradient gradientOf(double height) {
     final t = under?.value ?? 0;
     final alpha = lerpDouble(_alpha, _alphaUnder, t)!;
     final hold = fadeStart + (1 - fadeStart) * _holdUnder * t;
@@ -216,21 +220,28 @@ class _HeaderScrimPainter extends CustomPainter {
         color.withValues(alpha: alpha * (1 - Curves.easeInOut.transform(step))),
       );
     }
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: stops,
-          colors: colors,
-        ).createShader(rect),
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: stops,
+      colors: colors,
     );
   }
 
   @override
-  bool shouldRepaint(_HeaderScrimPainter oldDelegate) =>
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()..shader = gradientOf(size.height).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(HeaderScrimPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.fadeStart != fadeStart ||
       oldDelegate.overhang != overhang ||
