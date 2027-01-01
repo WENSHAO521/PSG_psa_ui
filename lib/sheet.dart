@@ -58,13 +58,13 @@ const _sheetCorner = 38.0;
 
 const sheetFloatInset = 8.0;
 
+/// A display that reports barely rounded top corners still gets a round top.
 /// A foot rounder than a square display's corners would show beside it;
 /// where the platform reports no corners, a floating foot matches the top.
 BorderRadius floatingSheetRadius(BorderRadius? display, double float) {
   final corners = display ?? BorderRadius.zero;
-  Radius top(Radius corner) => Radius.circular(
-    corner.x > 0 ? math.min(corner.x, _sheetCorner) : AppCorner.xxl,
-  );
+  Radius top(Radius corner) =>
+      Radius.circular(clampDouble(corner.x, AppCorner.xxl, _sheetCorner));
   Radius foot(Radius corner) => Radius.circular(
     lerpDouble(
       math.min(corner.x, _sheetCorner),
