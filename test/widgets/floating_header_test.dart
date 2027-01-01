@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/sheet.dart';
@@ -49,6 +50,66 @@ void main() {
     expect(under.value, 1);
 
     page.jumpTo(0);
+    await tester.pump();
+    expect(under.value, 0);
+  });
+
+  Future<ValueListenable<double>> pumpList(
+    WidgetTester tester,
+    ScrollController controller, {
+    double height = 600,
+    bool reverse = false,
+  }) async {
+    late BuildContext inner;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: height,
+            child: BarScrollScope(
+              child: ListView(
+                controller: controller,
+                reverse: reverse,
+                children: [
+                  Builder(
+                    builder: (context) {
+                      inner = context;
+                      return const SizedBox(height: 3000);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    return BarScrollScope.maybeOf(inner)!;
+  }
+
+  testWidgets('a reversed list is at its top at its far end', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final under = await pumpList(tester, controller, reverse: true);
+    expect(under.value, 1);
+
+    controller.jumpTo(controller.position.maxScrollExtent);
+    await tester.pump();
+    expect(under.value, 0);
+  });
+
+  testWidgets('a header still follows a page that shrank', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await pumpList(tester, controller);
+    controller.jumpTo(50);
+    final under = await pumpList(tester, controller, height: 150);
+    expect(under.value, 1);
+
+    controller.jumpTo(0);
     await tester.pump();
     expect(under.value, 0);
   });

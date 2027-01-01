@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
@@ -88,8 +87,9 @@ class _BarScrollScopeState extends State<BarScrollScope> {
 
   final _under = ValueNotifier(0.0);
 
-  /// The tallest viewport heard from, which is the page's own.
-  var _tallest = 0.0;
+  /// The scrollable with the tallest viewport heard from, which is the page's.
+  BuildContext? _page;
+  var _pageExtent = 0.0;
 
   @override
   void dispose() {
@@ -98,22 +98,32 @@ class _BarScrollScopeState extends State<BarScrollScope> {
   }
 
   bool _handle(Notification notification) {
-    final metrics = switch (notification) {
-      ScrollNotification(:final metrics) => metrics,
-      ScrollMetricsNotification(:final metrics) => metrics,
-      _ => null,
+    final (metrics, source) = switch (notification) {
+      ScrollNotification(:final metrics, :final context) => (metrics, context),
+      ScrollMetricsNotification(:final metrics, :final context) => (
+        metrics,
+        context,
+      ),
+      _ => (null, null),
     };
     if (metrics == null ||
-        metrics.axisDirection != AxisDirection.down ||
+        metrics.axis != Axis.vertical ||
         !metrics.hasViewportDimension ||
         !metrics.hasContentDimensions ||
         !metrics.hasPixels) {
       return false;
     }
-    _tallest = math.max(_tallest, metrics.viewportDimension);
+    final extent = metrics.viewportDimension;
+    if (source == _page || _page?.mounted != true || extent >= _pageExtent) {
+      _page = source;
+      _pageExtent = extent;
+    }
     // A strip or a short list inside the page is not what scrolls under it.
-    if (metrics.viewportDimension > _tallest / 3) {
-      _under.value = clampDouble(metrics.extentBefore / _reach, 0, 1);
+    if (extent > _pageExtent / 3) {
+      final above = metrics.axisDirection == AxisDirection.up
+          ? metrics.extentAfter
+          : metrics.extentBefore;
+      _under.value = clampDouble(above / _reach, 0, 1);
     }
     return false;
   }
