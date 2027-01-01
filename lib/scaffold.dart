@@ -83,7 +83,10 @@ class PrismScaffold extends StatelessWidget {
   static final _noChange = Listenable.merge(const []);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      BarScrollScope(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final surface = ScaffoldSurface.of(context);
     final isCompact = surface.isCompact;
     final bottomInset = BottomInsetScope.of(context);
